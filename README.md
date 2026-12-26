@@ -26,7 +26,7 @@ Telefonda düymələr ekranda görünür.
 
 ## Yoxlama
 
-Hər push-dan sonra GitHub oyunu Chrome-da açır, maşını sürür, bütün kəndlərə keçir və səhv olub-olmadığına baxır (`test/yoxla.mjs`). Nəticə və şəkillər **Actions** bölməsindədir.
+Hər push-dan sonra GitHub oyunu Chrome-da açır, maşını sürür, bütün kəndlərə keçir və səhv olub-olmadığına baxır (`test/yoxla.mjs`). Nəticə **Actions** bölməsindədir.
 
 ## Mənbələr
 

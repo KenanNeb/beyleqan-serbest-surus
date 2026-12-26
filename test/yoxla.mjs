@@ -1,7 +1,7 @@
 // Oyunu real brauzerdə açır, sürür, bütün kəndlərə keçir və səhv olub-olmadığını yoxlayır.
 import { chromium } from 'playwright-core';
 import { pathToFileURL } from 'node:url';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const file = path.resolve(process.argv[2] || 'beyleqan-serbest-surus.html');
@@ -36,24 +36,29 @@ const shot = async name => {
     const x = c.getContext('2d'); x.drawImage(document.getElementById('c'), 0, 0, 64, 36);
     const d = x.getImageData(0, 0, 64, 36).data; const s = new Set(); let sum = 0;
     for (let i = 0; i < d.length; i += 4) { s.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3)); sum += d[i] + d[i + 1] + d[i + 2]; }
-    return { rəng: s.size, parlaqlıq: Math.round(sum / (64 * 36 * 3)), png: document.getElementById('c').toDataURL('image/jpeg', .8) };
+    return { rəng: s.size, parlaqlıq: Math.round(sum / (64 * 36 * 3)), png: document.getElementById('c').toDataURL('image/jpeg', .6) };
   });
-  const { writeFileSync } = await import('node:fs');
   writeFileSync(`sekiller/${name}.jpg`, Buffer.from(v.png.split(',')[1], 'base64'));
+  if (process.env.GITHUB_ACTIONS) console.log(`::group::${name}.jpg (base64)\n${v.png.split(',')[1]}\n::endgroup::`);
   ok(v.rəng > 25, `${name}: şəkil çəkilir (${v.rəng} rəng, parlaqlıq ${v.parlaqlıq})`);
 };
-const run = (sec) => page.evaluate(s => { for (let t = 0; t < s; t += 1 / 30) __g.step(1 / 30); return { x: __g.st.x, z: __g.st.z, u: __g.st.u }; }, sec);
+const run = (sec) => page.evaluate(s => { for (let t = 0; t < s; t += 1 / 30) __g.step(1 / 30); }, sec);
 
 await page.evaluate(() => __g.setHour(12.5));
 await shot('1-gunduz-arxadan');
 
-const a = await run(1);
+await run(1);
+const drive = (sec) => page.evaluate(s => {
+  const u = [], x = __g.st.x, z = __g.st.z;
+  for (let i = 0; i < s * 30; i++) { __g.step(1 / 30); if (i % 15 === 14) u.push(Math.round(__g.st.u * 3.6)); }
+  return { u, m: Math.hypot(__g.st.x - x, __g.st.z - z) };
+}, sec);
 await page.evaluate(() => { __g.key.g = 1; });
-const b = await run(6);
-ok(Math.hypot(b.x - a.x, b.z - a.z) > 15 && b.u > 4, `qaz: maşın ${Math.hypot(b.x - a.x, b.z - a.z).toFixed(0)} m getdi, sürət ${(b.u * 3.6).toFixed(0)} km/saat`);
+const b = await drive(3);
+ok(b.m > 5 && Math.max(...b.u) > 15 && b.u.at(-1) > 15, `qaz: 3 saniyədə ${b.m.toFixed(0)} m, sürət km/saat: ${b.u.join(' ')}`);
 await page.evaluate(() => { __g.key.g = 0; __g.key.b = 1; });
-const c = await run(1.5);
-ok(c.u < b.u - 2, `əyləc: sürət ${(c.u * 3.6).toFixed(0)} km/saat oldu`);
+const c = await drive(1);
+ok(c.u.at(-1) < b.u.at(-1) - 5, `əyləc: sürət km/saat: ${c.u.join(' ')}`);
 await page.evaluate(() => { __g.key.b = 0; });
 
 await page.evaluate(() => __g.act('KeyC')); await run(.2); await shot('2-salon');
