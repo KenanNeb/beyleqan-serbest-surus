@@ -1,0 +1,83 @@
+// Oyunu real brauzerdə açır, sürür, bütün kəndlərə keçir və səhv olub-olmadığını yoxlayır.
+import { chromium } from 'playwright-core';
+import { pathToFileURL } from 'node:url';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+const file = path.resolve(process.argv[2] || 'beyleqan-serbest-surus.html');
+mkdirSync('sekiller', { recursive: true });
+const errors = [], net = [], fails = [];
+const ok = (cond, msg) => { console.log((cond ? 'OK    ' : 'SƏHV  ') + msg); if (!cond) fails.push(msg); };
+
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+// Toxunma ekranı rejimi oyunu aşağı qrafika ilə açır, serverdə video kart yoxdur.
+const page = await browser.newPage({ viewport: { width: 640, height: 360 }, hasTouch: true, isMobile: true });
+page.setDefaultTimeout(240000);
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+page.on('request', r => { if (/^(https?|wss?):/.test(r.url())) net.push(r.url()); });
+
+await page.goto(pathToFileURL(file).href);
+await page.waitForFunction(() => { const g = document.getElementById('go'); return !g.disabled || g.textContent.startsWith('Xəta'); }, null, { polling: 500 });
+ok((await page.textContent('#go')) === 'Sürməyə başla', 'oyun yükləndi: ' + await page.textContent('#go'));
+
+// Öz dövrəsini dayandırıb addımları özümüz veririk ki, nəticə serverin sürətindən asılı olmasın.
+await page.evaluate(() => { window.__stop = true; });
+await page.evaluate(() => document.getElementById('go').click());
+ok(await page.evaluate(() => document.body.classList.contains('play')), 'oyun başladı');
+
+const shot = async name => {
+  const v = await page.evaluate(() => {
+    __g.draw();
+    const c = document.createElement('canvas'); c.width = 64; c.height = 36;
+    const x = c.getContext('2d'); x.drawImage(document.getElementById('c'), 0, 0, 64, 36);
+    const d = x.getImageData(0, 0, 64, 36).data; const s = new Set(); let sum = 0;
+    for (let i = 0; i < d.length; i += 4) { s.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3)); sum += d[i] + d[i + 1] + d[i + 2]; }
+    return { rəng: s.size, parlaqlıq: Math.round(sum / (64 * 36 * 3)), png: document.getElementById('c').toDataURL('image/jpeg', .8) };
+  });
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(`sekiller/${name}.jpg`, Buffer.from(v.png.split(',')[1], 'base64'));
+  ok(v.rəng > 25, `${name}: şəkil çəkilir (${v.rəng} rəng, parlaqlıq ${v.parlaqlıq})`);
+};
+const run = (sec) => page.evaluate(s => { for (let t = 0; t < s; t += 1 / 30) __g.step(1 / 30); return { x: __g.st.x, z: __g.st.z, u: __g.st.u }; }, sec);
+
+await page.evaluate(() => __g.setHour(12.5));
+await shot('1-gunduz-arxadan');
+
+const a = await run(1);
+await page.evaluate(() => { __g.key.g = 1; });
+const b = await run(6);
+ok(Math.hypot(b.x - a.x, b.z - a.z) > 15 && b.u > 4, `qaz: maşın ${Math.hypot(b.x - a.x, b.z - a.z).toFixed(0)} m getdi, sürət ${(b.u * 3.6).toFixed(0)} km/saat`);
+await page.evaluate(() => { __g.key.g = 0; __g.key.b = 1; });
+const c = await run(1.5);
+ok(c.u < b.u - 2, `əyləc: sürət ${(c.u * 3.6).toFixed(0)} km/saat oldu`);
+await page.evaluate(() => { __g.key.b = 0; });
+
+await page.evaluate(() => __g.act('KeyC')); await run(.2); await shot('2-salon');
+await page.evaluate(() => __g.act('KeyC'));
+await page.evaluate(() => __g.act('KeyM'));
+ok(await page.evaluate(() => !document.getElementById('big').hidden && document.querySelectorAll('#vl > *').length > 20), 'xəritə və kənd siyahısı açılır');
+await page.evaluate(() => __g.act('KeyM'));
+
+const vil = await page.evaluate(() => {
+  const bad = [];
+  for (const v of __g.VIL) {
+    __g.goTo(v.x, v.z);
+    for (let i = 0; i < 20; i++) __g.step(1 / 30);
+    if (![__g.st.x, __g.st.y, __g.st.z, __g.st.u].every(Number.isFinite) || Math.hypot(__g.st.x - v.x, __g.st.z - v.z) > 1500) bad.push(v.name);
+  }
+  return { n: __g.VIL.length, bad };
+});
+ok(vil.n >= 40 && !vil.bad.length, `${vil.n} kənd və qəsəbənin hamısına keçmək olur` + (vil.bad.length ? ', alınmayan: ' + vil.bad.join(', ') : ''));
+
+await page.evaluate(() => { const v = __g.VIL.find(v => v.name === 'Dünyamalılar') || __g.VIL[0]; __g.goTo(v.x, v.z); }); await run(1); await shot('3-kend');
+await page.evaluate(() => { __g.setHour(22); __g.act('KeyF'); }); await run(1); await shot('4-gece');
+
+ok(!errors.length, 'səhv mesajı yoxdur' + (errors.length ? ':\n' + [...new Set(errors)].slice(0, 10).join('\n') : ''));
+ok(!net.length, 'internetsiz işləyir' + (net.length ? ': ' + net.slice(0, 5).join(' ') : ''));
+await browser.close();
+if (fails.length) { console.log(`\n${fails.length} yoxlama keçmədi`); process.exit(1); }
+console.log('\nBütün yoxlamalar keçdi');
