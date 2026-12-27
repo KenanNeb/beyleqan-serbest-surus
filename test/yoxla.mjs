@@ -72,7 +72,6 @@ await page.evaluate(() => __g.act('KeyM'));
 await page.evaluate(() => __g.act('KeyV'));
 ok(await page.evaluate(() => !document.getElementById('gar').hidden && document.querySelectorAll('#gl .gk').length === __g.CARS.length), 'qaraj açılır');
 await run(.5); await shot('5-qaraj');
-await page.screenshot({ path: 'sekiller/6-qaraj-ekran.png' });
 await page.evaluate(() => __g.act('KeyV'));
 const cars = await page.evaluate(() => {
   const bad = [], set = new Set();
@@ -108,6 +107,58 @@ ok(vil.n >= 40 && !vil.bad.length, `${vil.n} kənd və qəsəbənin hamısına k
 await page.evaluate(() => { const v = __g.VIL.find(v => v.name === 'Dünyamalılar') || __g.VIL[0]; __g.goTo(v.x, v.z); }); await run(1); await shot('3-kend');
 await page.evaluate(() => __g.goTo(1880, 2950)); await run(1); await shot('7-araz');
 await page.evaluate(() => { __g.setHour(22); __g.act('KeyF'); }); await run(1); await shot('4-gece');
+
+// Ekran görünüşü: telefon eninə, telefon dikinə və kompüter. Düymələrə əsl toxunma və klik.
+const ekran = async (p, name) => {
+  await p.evaluate(() => new Promise(r => requestAnimationFrame(() => { __g.draw(); r(); })));
+  await p.waitForTimeout(700);
+  const b = await p.screenshot({ type: 'jpeg', quality: 60 });
+  writeFileSync(`sekiller/${name}.jpg`, b);
+  if (process.env.GITHUB_ACTIONS) console.log(`::group::${name}.jpg (base64)\n${b.toString('base64')}\n::endgroup::`);
+};
+for (const [ad, opt] of [
+  ['telefon-enine', { viewport: { width: 812, height: 375 }, hasTouch: true, isMobile: true }],
+  ['telefon-dikine', { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }],
+  ['komputer', { viewport: { width: 1280, height: 720 } }],
+]) {
+  const p = await browser.newPage(opt), tel = !!opt.isMobile, bas = s => (tel ? p.tap(s) : p.click(s));
+  p.setDefaultTimeout(240000);
+  p.on('pageerror', e => errors.push(ad + ' pageerror: ' + e.message));
+  p.on('console', m => { if (m.type() === 'error') errors.push(ad + ' console: ' + m.text()); });
+  p.on('request', r => { if (/^(https?|wss?):/.test(r.url())) net.push(r.url()); });
+  await p.goto(pathToFileURL(file).href);
+  await p.waitForFunction(() => !document.getElementById('go').disabled, null, { polling: 500 });
+  await p.evaluate(() => { window.__stop = true; });
+  await ekran(p, ad + '-1-giris');
+  await bas('#go');
+  const addim = s => p.evaluate(s => { __g.setQ(0); for (let t = 0; t < s; t += 1 / 30) __g.step(1 / 30); }, s);
+  await p.evaluate(() => __g.setHour(10)); await addim(1);
+  await ekran(p, ad + '-2-surus');
+  await bas('#bt [data-k=KeyV]'); await addim(1);
+  const q = await p.evaluate(() => {
+    const g = document.getElementById('gar').getBoundingClientRect(), l = document.getElementById('gl');
+    const tas = [...document.querySelectorAll('#gl .gk, #gl .gk *, #gh button')].filter(e => { const r = e.getBoundingClientRect(); return r.left < g.left - 1 || r.right > g.right + 1; });
+    return { içində: g.left >= -1 && g.top >= -1 && g.right <= innerWidth + 1 && g.bottom <= innerHeight + 1, daşan: tas.length, sürüşür: l.scrollHeight > l.clientHeight };
+  });
+  ok(q.içində && !q.daşan && q.sürüşür, `${ad}: qaraj ekrana sığır ` + JSON.stringify(q));
+  await ekran(p, ad + '-3-qaraj');
+  for (const [i, id] of [[2, 'universal'], [14, 'gt']]) {
+    const k = p.locator('#gl .gk').nth(i + 1);
+    await k.scrollIntoViewIfNeeded(); await (tel ? k.tap() : k.click()); await addim(.5);
+    const cur = await p.evaluate(() => __g.car.n);
+    ok((await p.locator('#gl .gk.on strong').textContent()) === cur, `${ad}: toxunanda maşın dəyişir: ${cur}`);
+  }
+  await ekran(p, ad + '-4-qaraj-muasir');
+  await bas('#gx');
+  ok(await p.evaluate(() => document.getElementById('gar').hidden), `${ad}: qaraj "Sür" ilə bağlanır`);
+  await p.evaluate(() => { __g.setCar('col'); __g.goTo(1917, 3018); const s = __g.st; s.x = 1917; s.z = 3018; s.yaw = .3; }); await addim(1.5);
+  await ekran(p, ad + '-5-araz');
+  await p.evaluate(() => { __g.setCar('biznes'); __g.goTo(690, -3040); const s = __g.st; s.x = 660; s.z = -3075; s.yaw = -2.2; }); await addim(1.5);
+  await ekran(p, ad + '-6-aggol');
+  if (tel) await bas('#bt [data-k=KeyM]'); else await p.keyboard.press('m');
+  await ekran(p, ad + '-7-xerite');
+  await p.close();
+}
 
 ok(!errors.length, 'səhv mesajı yoxdur' + (errors.length ? ':\n' + [...new Set(errors)].slice(0, 10).join('\n') : ''));
 ok(!net.length, 'internetsiz işləyir' + (net.length ? ': ' + net.slice(0, 5).join(' ') : ''));
