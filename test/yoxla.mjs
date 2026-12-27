@@ -142,8 +142,8 @@ for (const [ad, opt] of [
   });
   ok(q.içində && !q.daşan && q.sürüşür, `${ad}: qaraj ekrana sığır ` + JSON.stringify(q));
   await ekran(p, ad + '-3-qaraj');
-  for (const [i, id] of [[2, 'universal'], [14, 'gt']]) {
-    const k = p.locator('#gl .gk').nth(i + 1);
+  for (const i of [1, 9, 14]) {
+    const k = p.locator('#gl .gk').nth(i);
     await k.scrollIntoViewIfNeeded(); await (tel ? k.tap() : k.click()); await addim(.5);
     const cur = await p.evaluate(() => __g.car.n);
     ok((await p.locator('#gl .gk.on strong').textContent()) === cur, `${ad}: toxunanda maşın dəyişir: ${cur}`);
