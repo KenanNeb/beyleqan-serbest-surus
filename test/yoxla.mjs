@@ -45,6 +45,7 @@ const shot = async name => {
 const run = (sec) => page.evaluate(s => { for (let t = 0; t < s; t += 1 / 30) __g.step(1 / 30); }, sec);
 
 await page.evaluate(() => __g.setHour(12.5));
+await page.evaluate(() => { for (let i = 0; i < 15; i++) __g.step(1 / 30); });
 await shot('1-gunduz-arxadan');
 
 await run(1);
@@ -67,6 +68,32 @@ await page.evaluate(() => __g.act('KeyM'));
 ok(await page.evaluate(() => !document.getElementById('big').hidden && document.querySelectorAll('#vl > *').length > 20), 'xəritə və kənd siyahısı açılır');
 await page.evaluate(() => __g.act('KeyM'));
 
+// Qaraj: hər maşın seçilir, sürülür, xüsusiyyətləri bir-birindən fərqlidir.
+await page.evaluate(() => __g.act('KeyV'));
+ok(await page.evaluate(() => !document.getElementById('gar').hidden && document.querySelectorAll('#gl .gk').length === __g.CARS.length), 'qaraj açılır');
+await run(.5); await shot('5-qaraj');
+await page.screenshot({ path: 'sekiller/6-qaraj-ekran.png' });
+await page.evaluate(() => __g.act('KeyV'));
+const cars = await page.evaluate(() => {
+  const bad = [], set = new Set();
+  for (const c of __g.CARS) {
+    __g.setCar(c.id); __g.goTo(1290, -1600); for (let i = 0; i < 10; i++) __g.step(1 / 30);
+    __g.key.g = 1; for (let i = 0; i < 60; i++) __g.step(1 / 30); __g.key.g = 0;
+    if (__g.car.id !== c.id || !(__g.st.u > 1)) bad.push(c.n);
+    set.add([c.f.top, c.f.t100, c.f.grip].join());
+  }
+  __g.setCar(__g.CARS[0].id);
+  return { n: __g.CARS.length, bad, fərqli: set.size };
+});
+ok(cars.n >= 16 && !cars.bad.length && cars.fərqli === cars.n, `${cars.n} maşının hamısı sürülür və fərqlidir` + (cars.bad.length ? ', alınmayan: ' + cars.bad.join(', ') : ''));
+
+// Yeni ərazi: yollar suya girmir, Araz və Ağgöl yerindədir.
+const land = await page.evaluate(() => ({
+  su: __g.EDGES.filter(e => e.pts.some(p => __g.wet(p[0], p[1]) < e.w / 2 + 1)).map(e => e.a + '-' + e.b),
+  yer: ['Araz çayı', 'Ağgöl', 'Pambıq zavodu'].filter(n => !__g.PLC.some(p => p[0] === n)),
+}));
+ok(!land.su.length && !land.yer.length, 'Araz və Ağgöl yerindədir, yollar suya girmir ' + [...land.su, ...land.yer].join(', '));
+
 const vil = await page.evaluate(() => {
   const bad = [];
   for (const v of __g.VIL) {
@@ -79,6 +106,7 @@ const vil = await page.evaluate(() => {
 ok(vil.n >= 40 && !vil.bad.length, `${vil.n} kənd və qəsəbənin hamısına keçmək olur` + (vil.bad.length ? ', alınmayan: ' + vil.bad.join(', ') : ''));
 
 await page.evaluate(() => { const v = __g.VIL.find(v => v.name === 'Dünyamalılar') || __g.VIL[0]; __g.goTo(v.x, v.z); }); await run(1); await shot('3-kend');
+await page.evaluate(() => __g.goTo(1880, 2950)); await run(1); await shot('7-araz');
 await page.evaluate(() => { __g.setHour(22); __g.act('KeyF'); }); await run(1); await shot('4-gece');
 
 ok(!errors.length, 'səhv mesajı yoxdur' + (errors.length ? ':\n' + [...new Set(errors)].slice(0, 10).join('\n') : ''));
